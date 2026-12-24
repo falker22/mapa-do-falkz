@@ -1,0 +1,24 @@
+Mapa do Falkz - GPL-3.0-or-later (LICENSE)
+
+Code
+- The map and the achievements come from Mixed, a fan project on the Clancy layer
+  (ka1qux/clancy-larp, GPL-3.0-or-later). net/ is Clancy's own clancy-net.
+- Live position: the addresses and the layout of the player's matrix are sizzlins/gtavimap-native's
+  (MIT); src/position.rs is written after them.
+- PengVIn: vendor/pengvin-mod is PengVIn's own mod interface by lobomfz (GPL-3.0-or-later), its
+  source unchanged, with a Cargo.toml of its own.
+- Save reading: design after sizzlins/gtavimap-native (MIT); the parameters are fetched from a
+  pinned commit of alfizari/GTA-6-Save-decrypt and checked, not included here.
+- Ids of the game's achievements: PengVIn 0.3.0 by lobomfz (GPL-3.0-or-later).
+- achievements.txt / achievements.json formats: LarpCity and Tequila.
+- Item hashes: NotHGM/gta6-hash-database (MIT).
+
+Data, downloaded when the map opens
+- Points: Open GTA 6 Map by fbritoferreira (CC BY 4.0).
+- Collectibles: GTAVIMap by jeanropke.
+- Map pictures: gtadb.org (rolux) and YANIS V18, GTA VI Map Tiles (CC BY 4.0), with our pins on top.
+
+Fonts
+- Archivo, SIL Open Font License 1.1 (assets/fonts/Archivo-OFL.txt).
+- Symbols and fallback text: the fonts egui ships (Noto Emoji, SIL OFL 1.1; emoji-icon-font, MIT; Ubuntu
+  Light, Ubuntu font licence; Hack, MIT and Bitstream Vera).

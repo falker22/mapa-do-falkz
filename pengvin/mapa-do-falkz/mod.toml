@@ -1,0 +1,7 @@
+name = "Mapa do Falkz"
+version = "0.2.0"
+author = "Falkz"
+description = "F7 mostra o mapa de colecionáveis e conquistas sobre o jogo. / F7 shows the collectibles map and achievements over the game."
+library = "libmapa_do_falkz.so"
+enabled = false
+abi = "1.4"
