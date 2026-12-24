@@ -6,7 +6,7 @@
 //! ler sobre a terra clara. Cluster é a única forma redonda, pequena e
 //! discreta, só com a contagem. Nenhum desenho copiado de fora.
 
-use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, vec2};
+use egui::{self, Color32, Painter, Pos2, Rect, Stroke, vec2};
 
 /// Paleta fechada, uma cor por item, sem neon (mockup aprovado 2026-12-18).
 /// Fallback na cor do atlas, escurecida para não gritar.

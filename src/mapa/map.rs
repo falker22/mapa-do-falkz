@@ -67,6 +67,37 @@ impl Point {
     }
 }
 
+/// Whose achievements the person wants: the game's own, this map's, or both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Whose {
+    #[default]
+    Both,
+    Game,
+    Ours,
+}
+
+impl Whose {
+    fn line(self) -> Option<&'static str> {
+        match self {
+            Self::Both => None,
+            Self::Game => Some("conquistas=jogo"),
+            Self::Ours => Some("conquistas=mapa"),
+        }
+    }
+
+    fn read(text: &str) -> Self {
+        [Self::Game, Self::Ours].into_iter().find(|w| text.lines().any(|l| Some(l.trim()) == w.line())).unwrap_or_default()
+    }
+
+    pub fn game(self) -> bool {
+        self != Self::Ours
+    }
+
+    pub fn ours(self) -> bool {
+        self != Self::Game
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Map {
     pub points: Vec<Point>,
@@ -89,6 +120,8 @@ pub struct Map {
     pub clean_filter: bool,
     /// No "you are at an item" window outside the launcher (on top of the game).
     pub no_popup: bool,
+    /// Whose achievements to show and announce.
+    pub whose: Whose,
     /// Hide items already marked as found (remembered across sessions).
     pub hide_taken: bool,
     /// Use night tiles instead of day tiles (with `classic_map`).
@@ -248,12 +281,14 @@ pub fn load() -> Map {
         hidden: read("filtros.txt").lines().map(str::trim).filter(|l| {
             !l.is_empty()
                 && !l.starts_with("edicao=")
+                && !l.starts_with("conquistas=")
                 && !matches!(*l, "so-confirmados" | "filtros-iniciais" | "filtro=colecionaveis" | "icones=baloes" | "icones2=baloes" | "aviso-fora=nao" | "esconder-pegos" | "mapa=noite" | "painel=escondido" | "mapa=guia27" | "icones=atlas" | "icones2=atlas")
         }).map(str::to_owned).collect(),
         // Mixed (2026-12-18): os modos atlas/balão foram REMOVIDOS — o pino é
         // sempre o glifo solto. As chaves icones=/icones2= antigas no
         // filtros.txt são ignoradas na leitura (lista acima) e somem no
         // próximo save; nenhum estado salvo volta a desenhar disco.
+        whose: Whose::read(&read("filtros.txt")),
         no_popup: read("filtros.txt").lines().any(|l| l.trim() == "aviso-fora=nao"),
         hide_taken: read("filtros.txt").lines().any(|l| l.trim() == "esconder-pegos"),
         // Build 27 migration: until the guide map has been shown once
@@ -295,6 +330,7 @@ pub fn save(map: &Map) -> Result<()> {
     if map.only_checked {
         filters.push("so-confirmados");
     }
+    filters.extend(map.whose.line());
     if map.no_popup {
         filters.push("aviso-fora=nao");
     }
@@ -501,5 +537,18 @@ mod tests {
         map.hidden.retain(|k| k.starts_with("meus:"));
         assert!(!open_on_collectibles(&mut map, kinds.into_iter()));
         assert!(!map.hidden.contains("vehicle"));
+    }
+}
+
+#[cfg(test)]
+mod whose {
+    use super::Whose;
+
+    #[test]
+    fn the_choice_is_kept_and_both_is_the_start() {
+        for w in [Whose::Both, Whose::Game, Whose::Ours] {
+            assert_eq!(Whose::read(&format!("mapa=noite\r\n{}\r\n", w.line().unwrap_or(""))), w);
+        }
+        assert!(Whose::Both.game() && Whose::Both.ours() && !Whose::Game.ours() && !Whose::Ours.game());
     }
 }

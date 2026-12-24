@@ -1,43 +1,22 @@
-//! The achievement's card over the game: a small window of its own that takes no click and never
-//! the focus, painted here pixel by pixel (no OpenGL), whatever the map's window is doing.
-
-use std::sync::{OnceLock, mpsc};
-use std::time::{Duration, Instant};
+//! The achievement's card over the game, painted here pixel by pixel. On Windows it is a small
+//! window of its own that takes no click and never the focus ([`show`]); PengVIn draws it itself.
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
-use windows_sys::Win32::Foundation::{HWND, POINT, SIZE};
-use windows_sys::Win32::Graphics::Gdi::*;
-use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::mapa::achievements::Ach;
-use crate::mapa::page_achievements::{TOAST_SECONDS, rarity_color};
+use crate::mapa::page_achievements::rarity_color;
 
 type Rgb = [u8; 3];
 /// The card's size at a screen 1080 lines high.
-const W: f32 = 410.0;
-const H: f32 = 104.0;
-const FADE: f32 = 0.25;
-
-/// Puts a card in the queue; they show one after the other.
-pub fn show(item: Ach, english: bool) {
-    static QUEUE: OnceLock<mpsc::Sender<(Ach, bool)>> = OnceLock::new();
-    let queue = QUEUE.get_or_init(|| {
-        let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            for (item, english) in rx {
-                present(&item, english);
-            }
-        });
-        tx
-    });
-    let _ = queue.send((item, english));
-}
+pub const W: f32 = 410.0;
+pub const H: f32 = 104.0;
+pub const FADE: f32 = 0.25;
 
 /// A picture with its own transparency: colour and cover (0 to 1) of each point.
-struct Canvas {
-    w: usize,
-    h: usize,
-    px: Vec<[f32; 4]>,
+pub struct Canvas {
+    pub w: usize,
+    pub h: usize,
+    pub px: Vec<[f32; 4]>,
 }
 
 impl Canvas {
@@ -96,7 +75,7 @@ fn rounded(px: f32, py: f32, [l, t, r, b]: [f32; 4], radius: f32) -> f32 {
     radius - out
 }
 
-fn paint(item: &Ach, english: bool, s: f32, left: f32) -> Canvas {
+pub fn paint(item: &Ach, english: bool, s: f32, left: f32) -> Canvas {
     let load = |b: &'static [u8]| FontRef::try_from_slice(b).expect("a font of the mod's own");
     let bold = load(include_bytes!("../assets/fonts/Archivo-Bold.ttf"));
     let head = load(include_bytes!("../assets/fonts/Archivo-ExtraBold.ttf"));
@@ -134,67 +113,98 @@ fn paint(item: &Ach, english: bool, s: f32, left: f32) -> Canvas {
     c
 }
 
-/// Shows one card for its time, on a thread of its own.
-fn present(item: &Ach, english: bool) {
-    let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
-    let name: Vec<u16> = "Mapa do Falkz - Conquista\0".encode_utf16().collect();
-    // SAFETY: a window made, used and destroyed on this thread, terminated strings, structures of
-    // the sizes these calls ask for, and GDI's objects let go after the last use.
-    unsafe {
-        // At the top right of the screen the game is on.
-        let mut info: MONITORINFO = std::mem::zeroed();
-        info.cbSize = size_of::<MONITORINFO>() as u32;
-        GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &mut info);
-        let m = info.rcMonitor;
-        let s = ((m.bottom - m.top) as f32 / 1080.0).clamp(0.8, 2.5);
-        let size = SIZE { cx: (W * s).round() as i32, cy: (H * s).round() as i32 };
-        let place = POINT { x: m.right - size.cx - (24.0 * s) as i32, y: m.top + (24.0 * s) as i32 };
-        let style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-        let hwnd: HWND = CreateWindowExW(style, class.as_ptr(), name.as_ptr(), WS_POPUP, place.x, place.y, size.cx, size.cy, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
-        if hwnd.is_null() {
-            return;
-        }
-        let dc = CreateCompatibleDC(std::ptr::null_mut());
-        let mut head: BITMAPINFO = std::mem::zeroed();
-        head.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
-        (head.bmiHeader.biWidth, head.bmiHeader.biHeight) = (size.cx, -size.cy);
-        (head.bmiHeader.biPlanes, head.bmiHeader.biBitCount) = (1, 32);
-        let mut bits = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(dc, &head, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
-        if !bitmap.is_null() && !bits.is_null() {
-            let old = SelectObject(dc, bitmap);
-            let began = Instant::now();
-            let mut shown = false;
-            loop {
-                let t = began.elapsed().as_secs_f32();
-                if t >= TOAST_SECONDS {
-                    break;
+#[cfg(windows)]
+pub use window::show;
+
+#[cfg(windows)]
+mod window {
+    use std::sync::{OnceLock, mpsc};
+    use std::time::{Duration, Instant};
+
+    use windows_sys::Win32::Foundation::{HWND, POINT, SIZE};
+    use windows_sys::Win32::Graphics::Gdi::*;
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    use super::{Ach, FADE, H, W, paint};
+    use crate::mapa::page_achievements::TOAST_SECONDS;
+
+    /// Puts a card in the queue; they show one after the other.
+    pub fn show(item: Ach, english: bool) {
+        static QUEUE: OnceLock<mpsc::Sender<(Ach, bool)>> = OnceLock::new();
+        let queue = QUEUE.get_or_init(|| {
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                for (item, english) in rx {
+                    present(&item, english);
                 }
-                let picture = paint(item, english, s, 1.0 - t / TOAST_SECONDS);
-                let out = std::slice::from_raw_parts_mut(bits.cast::<[u8; 4]>(), (size.cx * size.cy) as usize);
-                for (to, p) in out.iter_mut().zip(&picture.px) {
-                    // Already multiplied by the cover, as Windows wants it.
-                    *to = [p[2] as u8, p[1] as u8, p[0] as u8, (p[3] * 255.0) as u8];
-                }
-                let alpha = (t / FADE).min((TOAST_SECONDS - t) / FADE).clamp(0.0, 1.0);
-                let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (alpha * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
-                UpdateLayeredWindow(hwnd, std::ptr::null_mut(), &place, &size, dc, &POINT { x: 0, y: 0 }, 0, &blend, ULW_ALPHA);
-                if !shown {
-                    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-                    shown = true;
-                }
-                let mut msg = std::mem::zeroed();
-                while PeekMessageW(&mut msg, hwnd, 0, 0, PM_REMOVE) != 0 {
-                    DispatchMessageW(&msg);
-                }
-                // Quick while it fades, slow while only the bar moves.
-                std::thread::sleep(Duration::from_millis(if alpha < 1.0 { 25 } else { 100 }));
+            });
+            tx
+        });
+        let _ = queue.send((item, english));
+    }
+
+    /// Shows one card for its time, on a thread of its own.
+    fn present(item: &Ach, english: bool) {
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        let name: Vec<u16> = "Mapa do Falkz - Conquista\0".encode_utf16().collect();
+        // SAFETY: a window made, used and destroyed on this thread, terminated strings, structures of
+        // the sizes these calls ask for, and GDI's objects let go after the last use.
+        unsafe {
+            // At the top right of the screen the game is on.
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &mut info);
+            let m = info.rcMonitor;
+            let s = ((m.bottom - m.top) as f32 / 1080.0).clamp(0.8, 2.5);
+            let size = SIZE { cx: (W * s).round() as i32, cy: (H * s).round() as i32 };
+            let place = POINT { x: m.right - size.cx - (24.0 * s) as i32, y: m.top + (24.0 * s) as i32 };
+            let style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+            let hwnd: HWND = CreateWindowExW(style, class.as_ptr(), name.as_ptr(), WS_POPUP, place.x, place.y, size.cx, size.cy, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null());
+            if hwnd.is_null() {
+                return;
             }
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
+            let dc = CreateCompatibleDC(std::ptr::null_mut());
+            let mut head: BITMAPINFO = std::mem::zeroed();
+            head.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+            (head.bmiHeader.biWidth, head.bmiHeader.biHeight) = (size.cx, -size.cy);
+            (head.bmiHeader.biPlanes, head.bmiHeader.biBitCount) = (1, 32);
+            let mut bits = std::ptr::null_mut();
+            let bitmap = CreateDIBSection(dc, &head, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+            if !bitmap.is_null() && !bits.is_null() {
+                let old = SelectObject(dc, bitmap);
+                let began = Instant::now();
+                let mut shown = false;
+                loop {
+                    let t = began.elapsed().as_secs_f32();
+                    if t >= TOAST_SECONDS {
+                        break;
+                    }
+                    let picture = paint(item, english, s, 1.0 - t / TOAST_SECONDS);
+                    let out = std::slice::from_raw_parts_mut(bits.cast::<[u8; 4]>(), (size.cx * size.cy) as usize);
+                    for (to, p) in out.iter_mut().zip(&picture.px) {
+                        // Already multiplied by the cover, as Windows wants it.
+                        *to = [p[2] as u8, p[1] as u8, p[0] as u8, (p[3] * 255.0) as u8];
+                    }
+                    let alpha = (t / FADE).min((TOAST_SECONDS - t) / FADE).clamp(0.0, 1.0);
+                    let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (alpha * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
+                    UpdateLayeredWindow(hwnd, std::ptr::null_mut(), &place, &size, dc, &POINT { x: 0, y: 0 }, 0, &blend, ULW_ALPHA);
+                    if !shown {
+                        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                        shown = true;
+                    }
+                    let mut msg = std::mem::zeroed();
+                    while PeekMessageW(&mut msg, hwnd, 0, 0, PM_REMOVE) != 0 {
+                        DispatchMessageW(&msg);
+                    }
+                    // Quick while it fades, slow while only the bar moves.
+                    std::thread::sleep(Duration::from_millis(if alpha < 1.0 { 25 } else { 100 }));
+                }
+                SelectObject(dc, old);
+                DeleteObject(bitmap);
+            }
+            DeleteDC(dc);
+            DestroyWindow(hwnd);
         }
-        DeleteDC(dc);
-        DestroyWindow(hwnd);
     }
 }
 

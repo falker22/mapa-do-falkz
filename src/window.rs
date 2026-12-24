@@ -3,15 +3,13 @@
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 use std::time::Duration;
 
-use eframe::egui::{self, RichText};
 use windows_sys::Win32::Foundation::{HWND, LPARAM};
 use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use crate::{builds, card, mapa, paths, system, theme};
-
-pub const TITLE: &str = "Mapa do Falkz";
+use crate::screen::{Screen, TITLE};
+use crate::{builds, card, mapa, paths, theme};
 
 /// The mod's window, and the one that had the focus before it.
 static OURS: AtomicIsize = AtomicIsize::new(0);
@@ -123,20 +121,17 @@ fn watch_key(key: u16) {
 }
 
 struct App {
-    hub: mapa::Hub,
-    achievements: bool,
-    english: bool,
-    key: String,
+    screen: Screen,
 }
 
 impl eframe::App for App {
     /// Runs with the window put away too: the save is read and the achievements noticed.
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
-        self.hub.update(ctx, self.english, false);
+        self.screen.hub.update(ctx, self.screen.english, false);
         // SAFETY: no arguments. With the map in front its own card shows; else one over the game.
         if unsafe { GetForegroundWindow() } as isize != OURS.load(Relaxed) {
-            for item in self.hub.cards_for_the_game() {
-                card::show(item, self.english);
+            for item in self.screen.hub.cards_for_the_game() {
+                card::show(item, self.screen.english);
             }
         }
         // The save is looked at every few seconds with nothing else going on.
@@ -145,33 +140,10 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        egui::Frame::new().fill(theme::c::PAGE).inner_margin(egui::Margin::symmetric(24, 14)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(TITLE.to_uppercase()).font(theme::logo(18.0)).color(theme::c::WHITE));
-                ui.add_space(18.0);
-                let (map, ach) = if self.english { ("Map", "Achievements") } else { ("Mapa", "Conquistas") };
-                for (is, words) in [(false, map), (true, ach)] {
-                    let on = self.achievements == is;
-                    let words = RichText::new(words).font(theme::title_font()).color(if on { theme::c::WHITE } else { theme::c::SUB });
-                    if ui.add(egui::Button::new(words).fill(if on { theme::c::CHOSEN } else { egui::Color32::TRANSPARENT })).clicked() {
-                        self.achievements = is;
-                    }
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let hint = if self.english { format!("{} shows and hides", self.key) } else { format!("{} mostra e esconde", self.key) };
-                    ui.label(RichText::new(hint).font(theme::desc()).color(theme::c::SUB));
-                });
-            });
-            ui.add_space(8.0);
-            if self.achievements {
-                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.hub.page_achievements(ui, self.english));
-            } else {
-                self.hub.page(ui, self.english);
-            }
-        });
-        self.hub.notifications(&ctx);
+        self.screen.ui(ui);
+        self.screen.hub.notifications(&ctx);
         if ctx.input(|i| i.viewport().minimized.unwrap_or(false)) {
-            self.hub.release_tiles();
+            self.screen.hub.release_tiles();
         }
     }
 }
@@ -225,7 +197,7 @@ pub fn run(open: bool) -> eframe::Result {
                 put_away(hwnd as HWND);
             }
             watch_key(key);
-            Ok(Box::new(App { hub: mapa::Hub::default(), achievements: false, english: !system::portuguese(), key: format!("F{}", key - 0x6F) }))
+            Ok(Box::new(App { screen: Screen::new(format!("F{}", key - 0x6F)) }))
         }),
     )
 }

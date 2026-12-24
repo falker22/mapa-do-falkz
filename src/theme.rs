@@ -3,12 +3,12 @@
 
 use std::sync::Arc;
 
-use eframe::egui::{self, CornerRadius, FontFamily, FontId, Stroke, vec2};
+use egui::{self, CornerRadius, FontFamily, FontId, Stroke, vec2};
 
 pub(crate) mod ui_colors {
     //! Mixed's palette (UI 5.0): purples for the grounds, pink for what acts or is chosen, cyan for
     //! what is well and for the keyboard's focus.
-    use eframe::egui::Color32;
+    use egui::Color32;
     pub const BASE: Color32 = Color32::from_rgb(0x19, 0x0A, 0x21);
     pub const PAGE: Color32 = Color32::from_rgb(0x1F, 0x0D, 0x29);
     pub const CARD: Color32 = Color32::from_rgb(0x2B, 0x14, 0x36);

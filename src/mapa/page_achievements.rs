@@ -1,6 +1,6 @@
-use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Stroke, pos2, vec2};
+use egui::{self, Color32, FontFamily, FontId, RichText, Stroke, pos2, vec2};
 
-use super::{Hub, achievements::{self, Rarity}, gameach, icons};
+use super::{Hub, achievements::{self, Rarity}, gameach, icons, map::Whose};
 
 pub(crate) const TOAST_SECONDS: f32 = 6.0;
 
@@ -33,7 +33,8 @@ impl Hub {
             self.say(false, error.to_string());
         }
         let now = std::time::Instant::now();
-        for item in fresh {
+        // Still kept above: a change of mind later loses nothing.
+        for item in fresh.into_iter().filter(|_| self.mapv.map.whose.ours()) {
             self.achievement_toasts.push((item, now));
         }
         if self.achievement_toasts.len() > 6 {
@@ -71,7 +72,7 @@ impl Hub {
             let prev = self.game_ach_seen.get(&id).copied();
             let applied = gameach::apply(&mut self.game_ach, id, *pct, prev, &day);
             changed |= applied.changed;
-            if applied.toast {
+            if applied.toast && self.mapv.map.whose.game() {
                 toasts.push(id);
             }
             let seen = self.game_ach_seen.entry(id).or_default();
@@ -117,11 +118,61 @@ impl Hub {
         }
     }
 
+    /// The game's own achievements, where the build keeps or tells them: by number, as no source
+    /// gives their names.
+    fn game_list(&self, ui: &mut egui::Ui) {
+        ui.label(RichText::new(tr!("Conquistas do jogo", "The game's achievements")).font(font("head", 22.0)).color(WHITE));
+        if self.game_ach.is_empty() {
+            ui.label(
+                RichText::new(tr!(
+                    "Esta build ainda não informou nenhuma. Algumas builds não guardam as conquistas do jogo; nelas, só as do mapa funcionam.",
+                    "This build has not told any yet. Some builds do not keep the game's achievements; there, only the map's work."
+                ))
+                .font(font("", 13.5))
+                .color(CYAN),
+            );
+            return;
+        }
+        let mut rows = gameach::rows(&self.game_ach);
+        rows.sort_by_key(|r| (std::cmp::Reverse(r.pct), r.id));
+        let done = rows.iter().filter(|r| r.pct >= 100).count();
+        ui.label(RichText::new(trf!("{} de {} desbloqueadas", "{} of {} unlocked", done, rows.len())).font(font("semibold", 14.5)).color(GOLD));
+        ui.add_space(12.0);
+        let columns = ((ui.available_width() / 360.0) as usize).clamp(1, 3);
+        for row in rows.chunks(columns) {
+            ui.columns(columns, |uis| {
+                for (ui, r) in uis.iter_mut().zip(row) {
+                    let points = r.gamerscore.unwrap_or(0);
+                    let item = achievements::Ach {
+                        id: format!("game-{}", r.id),
+                        icon: String::new(),
+                        icon_key: "trophy".into(),
+                        title: trf!("Conquista do jogo #{}", "Game achievement #{}", r.id),
+                        what: gameach::hint(r.id).unwrap_or(if r.hidden { tr!("Secreta no jogo.", "Secret in the game.") } else { tr!("Progresso informado pelo jogo, em %.", "Progress told by the game, in %.") }).to_owned(),
+                        group: String::new(),
+                        have: r.pct as usize,
+                        need: 100,
+                        points,
+                        rarity: Rarity::from_points(points),
+                    };
+                    achievement_card(ui, &item, (r.pct >= 100).then_some(r.day.as_str()));
+                }
+            });
+            ui.add_space(12.0);
+        }
+    }
+
+    fn game_section(&mut self, ui: &mut egui::Ui) {
+        self.game_list(ui);
+        ui.add_space(18.0);
+        self.save_section(ui);
+    }
+
     /// "Do jogo": only the progress the save itself counts, per category, with our own
     /// descriptive names. No official names, icons or points (decided for UI 2.0).
-    fn game_section(&mut self, ui: &mut egui::Ui) {
+    fn save_section(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(tr!("Do jogo", "From the game")).font(font("head", 22.0)).color(WHITE));
+            ui.label(RichText::new(tr!("Coletáveis do save", "The save's collectibles")).font(font("head", 22.0)).color(WHITE));
             if let Some(save) = &self.save_truth {
                 ui.add_space(8.0);
                 let pct = format!("{:.2}", save.completion_pct);
@@ -298,12 +349,34 @@ impl Hub {
             .font(font("", 14.0))
             .color(SUB),
         );
+        ui.add_space(12.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            for (whose, text) in [
+                (Whose::Both, tr!("As duas", "Both")),
+                (Whose::Game, tr!("Do jogo", "The game's")),
+                (Whose::Ours, tr!("Do Mapa do Falkz", "Mapa do Falkz's")),
+            ] {
+                if pill(ui, text, self.mapv.map.whose == whose) && self.mapv.map.whose != whose {
+                    self.mapv.map.whose = whose;
+                    self.save_map();
+                }
+            }
+            ui.label(RichText::new(tr!("O aviso na tela segue esta escolha.", "The card on the screen follows this choice.")).font(font("", 13.0)).color(SUB));
+        });
         ui.add_space(18.0);
+        let whose = self.mapv.map.whose;
+        if whose == Whose::Game {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.game_section(ui));
+            return;
+        }
         let Some(atlas) = self.mapv.atlas.clone() else {
             // The game's list needs no map data; only the Mixed section waits for it.
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                self.game_section(ui);
-                ui.add_space(18.0);
+                if whose.game() {
+                    self.game_section(ui);
+                    ui.add_space(18.0);
+                }
                 ui.spinner();
                 ui.label(tr!("Carregando as coleções do mapa…", "Loading map collections…"));
             });
@@ -336,10 +409,12 @@ impl Hub {
             .max_by(|x, y| (x.have as f32 / x.need as f32).total_cmp(&(y.have as f32 / y.need as f32)))
             .cloned();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            self.game_section(ui);
-            ui.add_space(22.0);
-            ui.separator();
-            ui.add_space(18.0);
+            if whose.game() {
+                self.game_section(ui);
+                ui.add_space(22.0);
+                ui.separator();
+                ui.add_space(18.0);
+            }
 
             // Da Mixed: as próprias, com pontos, nível e a última desbloqueada.
             ui.horizontal_top(|ui| {
@@ -697,7 +772,7 @@ fn achievement_card(ui: &mut egui::Ui, item: &achievements::Ach, day: Option<&st
                     match day {
                         Some(d) => {
                             ui.label(
-                                RichText::new(trf!("✓ Conquistada em {}", "✓ Unlocked on {}", short_day(d)))
+                                RichText::new(trf!("✔ Conquistada em {}", "✔ Unlocked on {}", short_day(d)))
                                     .font(font("bold", 12.5))
                                     .color(accent),
                             );

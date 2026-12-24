@@ -8,7 +8,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 
-use eframe::egui;
 use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
 
 use crate::mapa::atlas::{self, Asset, Atlas, Base, Loc};
@@ -538,7 +537,7 @@ fn dominant_kind<'a>(kinds: impl Iterator<Item = &'a str>, order: &HashMap<&str,
 }
 
 impl Hub {
-    fn save_map(&mut self) {
+    pub(super) fn save_map(&mut self) {
         if let Err(e) = map::save(&self.mapv.map) {
             self.say(false, trf!("Não deu para salvar o mapa: {e}", "Could not save the map: {e}"));
         }
@@ -1416,7 +1415,7 @@ impl Hub {
                 if ui.add(egui::Button::new(tr!("Não peguei", "Not picked up")).corner_radius(10)).clicked() {
                     *answer = Some(0);
                 }
-                if ui.add(egui::Button::new(tr!("✗ Não tem nada aqui", "✗ Nothing here")).corner_radius(10)).on_hover_text(tr!("Esconde este ponto do mapa", "Hides this point from the map")).clicked() {
+                if ui.add(egui::Button::new(tr!("✖ Não tem nada aqui", "✖ Nothing here")).corner_radius(10)).on_hover_text(tr!("Esconde este ponto do mapa", "Hides this point from the map")).clicked() {
                     *answer = Some(2);
                 }
             });
@@ -1956,7 +1955,7 @@ impl Hub {
             "Rota: os que faltam mais perto de você, na ordem mais curta (linha reta, não segue ruas).",
             "Route: the nearest missing ones, in the shortest order (straight lines, not roads)."
         ))
-        .on_hover_text(tr!("Precisa da sua posição ao vivo, que só algumas builds informam", "Needs your live position, which only some builds tell"));
+        .on_hover_text(tr!("Precisa da sua posição ao vivo: entre no jogo", "Needs your live position: be in play"));
         if switch_row(ui, tr!("Seguir o jogador", "Follow the player"), self.mapv.follow, true) {
             self.mapv.follow = !self.mapv.follow;
             self.mapv.paused_at = None;
@@ -2105,7 +2104,7 @@ impl Hub {
                                 } else if live_ok {
                                     (Color32::from_rgb(56, 232, 245), tr!("Sem save legível: marcando por proximidade", "No readable save: ticking by proximity"))
                                 } else {
-                                    (Color32::from_rgb(130, 115, 160), tr!("Sem posição ao vivo nesta build", "No live position in this build"))
+                                    (Color32::from_rgb(130, 115, 160), tr!("Esperando você entrar no jogo", "Waiting for you to be in play"))
                                 };
                                 let (dr, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
                                 ui.painter().circle_filled(dr.center(), 4.0, dot_col);
@@ -2118,7 +2117,7 @@ impl Hub {
                                     ui.toggle_value(&mut self.mapv.show_trail, "〰").on_hover_text(tr!("Mostrar rastro", "Show trail"));
                                 }
                                 if self.mapv.pinned_route.is_some()
-                                    && ui.small_button(tr!("✕ Rota", "✕ Route")).on_hover_text(tr!("Limpar rota fixada", "Clear pinned route")).clicked()
+                                    && ui.small_button(tr!("✖ Rota", "✖ Route")).on_hover_text(tr!("Limpar rota fixada", "Clear pinned route")).clicked()
                                 {
                                     self.mapv.pinned_route = None;
                                 }
@@ -2133,9 +2132,9 @@ impl Hub {
         let mut at = rect.right_bottom() - vec2(44.0, 196.0);
         // Fundo: YANIS → clássico de dia → clássico de noite → YANIS.
         let (day_icon, day_tip) = match self.mapv.map.base() {
-            Base::Yanis => ("◐", tr!("Fundo: mapa YANIS. Clique para o mapa clássico de dia", "Background: YANIS map. Click for the classic day map")),
-            Base::Day => ("☾", tr!("Fundo: clássico de dia. Clique para o de noite", "Background: classic day. Click for night")),
-            Base::Night => ("◑", tr!("Fundo: clássico de noite. Clique para o mapa YANIS", "Background: classic night. Click for the YANIS map")),
+            Base::Yanis => ("☀", tr!("Fundo: mapa YANIS. Clique para o mapa clássico de dia", "Background: YANIS map. Click for the classic day map")),
+            Base::Day => ("🌙", tr!("Fundo: clássico de dia. Clique para o de noite", "Background: classic day. Click for night")),
+            Base::Night => ("🌐", tr!("Fundo: clássico de noite. Clique para o mapa YANIS", "Background: classic night. Click for the YANIS map")),
         };
         for (text, tip, what) in [
             ("+", tr!("Aproximar", "Zoom in"), 1),
@@ -2217,7 +2216,7 @@ impl Hub {
         }
     }
 
-    /// "✓ Já peguei": toggles the manual mark. Taken is manual ∪ save, so
+    /// "✔ Já peguei": toggles the manual mark. Taken is manual ∪ save, so
     /// a pin the save already marks says so and is locked — there is no
     /// manual mark to add, and unticking one would not un-take the save's
     /// truth. With both marks, clicking removes only the manual one.
@@ -2225,13 +2224,13 @@ impl Hub {
         let manual = self.mapv.map.taken.contains(id);
         let by_save = self.save_pins.contains(id);
         let (text, fill) = if by_save && manual {
-            (tr!("✓ Já peguei (save + manual)", "✓ Found (save + manual)"), Color32::from_rgb(44, 148, 86))
+            (tr!("✔ Já peguei (save + manual)", "✔ Found (save + manual)"), Color32::from_rgb(44, 148, 86))
         } else if by_save {
-            (tr!("✓ Já peguei (pelo save)", "✓ Found (from the save)"), Color32::from_rgb(44, 148, 86))
+            (tr!("✔ Já peguei (pelo save)", "✔ Found (from the save)"), Color32::from_rgb(44, 148, 86))
         } else if manual {
-            (tr!("✓ Já peguei", "✓ Found"), Color32::from_rgb(44, 148, 86))
+            (tr!("✔ Já peguei", "✔ Found"), Color32::from_rgb(44, 148, 86))
         } else {
-            (tr!("✓ Já peguei", "✓ Mark found"), Color32::from_rgb(232, 62, 134))
+            (tr!("✔ Já peguei", "✔ Mark found"), Color32::from_rgb(232, 62, 134))
         };
         let b = egui::Button::new(egui::RichText::new(text).strong().size(14.0).color(Color32::WHITE))
             .fill(fill)
@@ -2302,7 +2301,7 @@ impl Hub {
             });
         }
 
-        // Primary action row: "✓ Já peguei" + "📌 Fixar rota" side by side (as in mockup)
+        // Primary action row: "✔ Já peguei" + "📌 Fixar rota" side by side (as in mockup)
         ui.add_space(8.0);
         let is_pinned = self.mapv.pinned_route.as_ref() == Some(&Sel::Loc(l.id.clone()));
         let half = ((ui.available_width() - 8.0) / 2.0).max(90.0);
@@ -2327,7 +2326,7 @@ impl Hub {
         // Secondary utility actions
         ui.add_space(6.0);
         if kind.is_some_and(|k| k.found)
-            && ui.small_button(tr!("✗ Fui lá e não tinha nada", "✗ Went there, nothing")).on_hover_text(tr!("Esconde este ponto do mapa", "Hides this point from the map")).clicked()
+            && ui.small_button(tr!("✖ Fui lá e não tinha nada", "✖ Went there, nothing")).on_hover_text(tr!("Esconde este ponto do mapa", "Hides this point from the map")).clicked()
         {
             self.mapv.map.wrong.insert(l.id.clone());
             changed = true;
@@ -2843,7 +2842,7 @@ pub(crate) fn group_name(g: &str) -> &str {
         "Collectibles" => tr!("🎁 Colecionáveis", "🎁 Collectibles"),
         "Activities" => tr!("🏁 Atividades", "🏁 Activities"),
         "Crime" => tr!("💀 Crime", "💀 Crime"),
-        "Places" => tr!("🏙 Lugares", "🏙 Places"),
+        "Places" => tr!("🏠 Lugares", "🏠 Places"),
         "Other" => tr!("❓ Outros", "❓ Other"),
         _ => g,
     }

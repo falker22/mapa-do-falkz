@@ -1,4 +1,5 @@
-/// Whether Windows' own animations are on.
+/// Whether the system's own animations are on.
+#[cfg(windows)]
 pub fn animations_on() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
     let mut on: windows_sys::core::BOOL = 1;
@@ -7,9 +8,23 @@ pub fn animations_on() -> bool {
     read == 0 || on != 0
 }
 
-/// Whether Windows is in Portuguese; every other language gets English.
+#[cfg(not(windows))]
+pub fn animations_on() -> bool {
+    true
+}
+
+/// Whether the system is in Portuguese; every other language gets English.
+#[cfg(windows)]
 pub fn portuguese() -> bool {
     use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
     // SAFETY: no arguments.
     (unsafe { GetUserDefaultUILanguage() } & 0x3FF) == 0x16
+}
+
+#[cfg(not(windows))]
+pub fn portuguese() -> bool {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|v| std::env::var(v).ok().filter(|v| !v.is_empty()))
+        .is_some_and(|v| v.to_ascii_lowercase().starts_with("pt"))
 }

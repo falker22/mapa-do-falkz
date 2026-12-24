@@ -431,7 +431,7 @@ pub fn list_full(
         if foundable_kinds.len() >= need {
             out.push(Ach {
                 id: format!("combo:variety:{need}"),
-                icon: "✦".into(),
+                icon: "★".into(),
                 icon_key: "combo".into(),
                 title: title.into(),
                 what: what.into(),
@@ -454,7 +454,7 @@ pub fn list_full(
         let need = active_collectibles.len();
         out.push(Ach {
             id: "combo:all_collectibles_one".into(),
-            icon: "✦".into(),
+            icon: "★".into(),
             icon_key: "star".into(),
             title: tr!("Degustação completa", "Full sampler").into(),
             what: trf!("Encontre pelo menos 1 item de cada uma das {need} categorias de colecionáveis.", "Find at least 1 item in each of the {need} collectible categories."),
@@ -509,7 +509,7 @@ pub fn list_full(
         if total_regions >= need {
             out.push(Ach {
                 id: format!("region:visited:{need}"),
-                icon: "🧭".into(),
+                icon: "📍".into(),
                 icon_key: "region".into(),
                 title: title.into(),
                 what: trf!("Encontre itens em {need} regiões diferentes do mapa.", "Find items in {need} different map regions."),
@@ -534,7 +534,7 @@ pub fn list_full(
         let points = (40 + (total as u32 / 5)).min(120);
         out.push(Ach {
             id: format!("region:clear:{slug}"),
-            icon: "🧭".into(),
+            icon: "📍".into(),
             icon_key: "region".into(),
             title: trf!("Limpe {area}", "Clear {area}"),
             what: trf!("Encontre todos os {total} itens em {area}.", "Find all {total} items in {area}."),

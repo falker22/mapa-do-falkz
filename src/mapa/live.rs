@@ -1,5 +1,5 @@
-//! Live position and progress from the `whereabouts: camera` and `game event` lines in
-//! Clancy's `play.log`. The map page asks [`Live::snapshot`] for the latest state.
+//! Live position, from the game's memory ([`crate::position`]) in every build, and progress from
+//! the `whereabouts: camera` and `game event` lines a Mixed build writes in its `play.log`. The map page asks [`Live::snapshot`] for the latest state.
 //!
 //! The game's world units map to the map's units (Open GTA 6 Map, 1024 a side) as
 //! `x = (16384 - wx) / 32`, `y = (16384 + wy) / 32`: checked against three places found in the
@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use eframe::egui::{Pos2, pos2};
+use egui::{Pos2, pos2};
 
 /// How long the path behind the player is kept, to find what a late counter was about.
 const TRAIL: Duration = Duration::from_secs(180);
@@ -28,6 +28,8 @@ pub enum Rise {
 
 #[derive(Default)]
 struct Shared {
+    /// When the player's own place was last read: while it is, the log's camera is not used.
+    read: Option<Instant>,
     file: Option<PathBuf>,
     pos: Option<(Pos2, Instant)>,
     trail: VecDeque<(Pos2, Instant)>,
@@ -55,6 +57,12 @@ pub struct Live(Arc<Mutex<Shared>>);
 
 pub fn to_map(wx: f32, wy: f32) -> Pos2 {
     pos2((16384.0 - wx) / 32.0, (16384.0 + wy) / 32.0)
+}
+
+/// The game's own metres to the map's units. The log's camera is the same place with its signs
+/// turned, so this and [`to_map`] agree.
+pub fn game_to_map(x: f32, y: f32) -> Pos2 {
+    to_map(-x, -y)
 }
 
 /// The logs a Mixed build may write to: VODKA's own folder in AppData, and a portable folder
@@ -105,9 +113,27 @@ impl Shared {
         self.pos = None;
     }
 
+    /// The player's place, read from the game.
+    fn at(&mut self, p: Pos2) {
+        let now = Instant::now();
+        self.read = Some(now);
+        self.pos = Some((p, now));
+        // Twice a second in the trail, as it is drawn and looked through whole.
+        if self.trail.back().is_none_or(|(_, t)| t.elapsed() >= Duration::from_millis(500)) {
+            self.trail.push_back((p, now));
+        }
+        while self.trail.front().is_some_and(|(_, t)| t.elapsed() > TRAIL) {
+            self.trail.pop_front();
+        }
+    }
+
     fn line(&mut self, line: &str) {
         let now = Instant::now();
+        let read = self.read.is_some_and(|t| t.elapsed() < Duration::from_secs(5));
         if line.contains("whereabouts: camera") {
+            if read {
+                return;
+            }
             if let (Some(x), Some(y)) = (field(line, " x=").and_then(|v| v.parse().ok()), field(line, " y=").and_then(|v| v.parse().ok())) {
                 let p = to_map(x, y);
                 self.pos = Some((p, now));
@@ -118,7 +144,7 @@ impl Shared {
                 let mut it = r.split([',', ' ']).filter_map(|v| v.parse::<f32>().ok());
                 Some(to_map(it.next()?, it.next()?))
             });
-            if let Some(p) = pos {
+            if let Some(p) = pos.filter(|_| !read) {
                 self.pos = Some((p, now));
                 self.trail.push_back((p, now));
             }
@@ -152,9 +178,10 @@ impl Shared {
 
 impl Live {
     /// Follows the newest log among `candidates`, from its end, until the program closes.
-    pub fn start(extra: Option<PathBuf>, ctx: eframe::egui::Context) -> Live {
+    pub fn start(extra: Option<PathBuf>, ctx: egui::Context) -> Live {
         let live = Live::default();
         let shared = live.0.clone();
+        Self::watch_the_player(live.0.clone(), ctx.clone());
         std::thread::spawn(move || {
             let mut open: Option<(PathBuf, File, u64)> = None;
             let mut carry = Vec::new();
@@ -219,6 +246,36 @@ impl Live {
         live
     }
 
+    /// Reads the player's place ten times a second.
+    fn watch_the_player(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
+        std::thread::spawn(move || {
+            let (mut games, mut looked, mut last, mut told) = (Vec::new(), None::<Instant>, None::<Pos2>, false);
+            loop {
+                std::thread::sleep(Duration::from_millis(100));
+                let here = games.iter().find_map(|base| crate::position::player(*base));
+                let Some([x, y, _]) = here else {
+                    // Not in play (a menu, a load), or the game not found yet: looked for now and then.
+                    if looked.is_none_or(|t| t.elapsed().as_secs() >= 10) {
+                        looked = Some(Instant::now());
+                        games = crate::position::games();
+                    }
+                    continue;
+                };
+                if !told {
+                    told = true;
+                    crate::paths::log("live position: found the player");
+                }
+                let p = game_to_map(x, y);
+                shared.lock().unwrap().at(p);
+                // Half a metre is worth a new picture; less is standing still.
+                if last.is_none_or(|l| l.distance(p) > 0.5 / 32.0) {
+                    last = Some(p);
+                    ctx.request_repaint();
+                }
+            }
+        });
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let s = self.0.lock().unwrap();
         let mut stats: Vec<_> = s.stats.iter().map(|(k, v)| (k.clone(), *v)).collect();
@@ -254,6 +311,19 @@ mod tests {
         assert!((p.x - 429.4).abs() < 1.5 && (p.y - 700.5).abs() < 1.5, "{p:?}");
         let p = to_map(2753.1, 6147.2);
         assert!((p.x - 425.3).abs() < 1.5 && (p.y - 704.1).abs() < 1.5, "{p:?}");
+    }
+
+    #[test]
+    fn the_games_own_place_lands_where_the_logs_camera_did() {
+        // The same card and house, in the game's metres.
+        for (x, y) in [(2647.0, 6033.7), (2753.1, 6147.2), (2344.8, 5857.5)] {
+            assert_eq!(game_to_map(-x, -y), to_map(x, y));
+        }
+        // And the player read is not moved about by the camera's lines.
+        let mut s = Shared::default();
+        s.at(game_to_map(-2647.0, -6033.7));
+        s.line("INFO clancy_gpu::whereabouts: whereabouts: camera x=2658.9 y=6061.5 z=-40.9");
+        assert_eq!(s.pos.unwrap().0, to_map(2647.0, 6033.7));
     }
 
     #[test]

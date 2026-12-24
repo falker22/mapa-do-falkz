@@ -3,11 +3,35 @@
 use std::io::Write;
 use std::path::PathBuf;
 
+#[cfg(windows)]
 pub fn home() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("MapaDoFalkz")
 }
 
+#[cfg(not(windows))]
+pub fn home() -> PathBuf {
+    xdg("XDG_DATA_HOME", ".local/share").join("MapaDoFalkz")
+}
+
+/// One of the desktop's folders, or its place in the home folder.
+#[cfg(not(windows))]
+pub fn xdg(variable: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(variable)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from).join(fallback))
+}
+
 /// Opens a page or a folder with the system's own program.
+#[cfg(not(windows))]
+pub fn open(target: &str) {
+    if let Ok(mut child) = std::process::Command::new("xdg-open").arg(target).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+        std::thread::spawn(move || child.wait());
+    }
+}
+
+/// Opens a page or a folder with the system's own program.
+#[cfg(windows)]
 pub fn open(target: &str) {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
