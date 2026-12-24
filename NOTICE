@@ -20,3 +20,5 @@ Data, downloaded when the map opens
 
 Fonts
 - Archivo, SIL Open Font License 1.1 (assets/fonts/Archivo-OFL.txt).
+- Symbols and fallback text: the fonts egui ships (Noto Emoji, SIL OFL 1.1; emoji-icon-font, MIT; Ubuntu
+  Light, Ubuntu font licence; Hack, MIT and Bitstream Vera).
