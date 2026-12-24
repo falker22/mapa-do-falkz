@@ -12,21 +12,72 @@ Mapa interativo de colecionáveis e conquistas, para as builds de PC que carrega
 
 ## Baixar
 
-Na página de [versões](https://github.com/falker22/mapa-do-falkz/releases):
-
 | Sistema | Arquivo |
 |---|---|
-| Windows | `MapaDoFalkz-0.2.0-Windows.zip` |
-| Linux (PengVIn) | `MapaDoFalkz-0.2.0-PengVIn-Linux.zip` |
+| Windows | [MapaDoFalkz-0.2.0-Windows.zip](https://github.com/falker22/mapa-do-falkz/releases/download/v0.2.0/MapaDoFalkz-0.2.0-Windows.zip) |
+| Linux (PengVIn) | [MapaDoFalkz-0.2.0-PengVIn-Linux.zip](https://github.com/falker22/mapa-do-falkz/releases/download/v0.2.0/MapaDoFalkz-0.2.0-PengVIn-Linux.zip) |
 
 É uma versão de teste: passou nos testes automáticos e em simulação, mas ainda não foi conferida dentro do jogo.
 
-## Instalar
+## Como instalar
 
-Pela aba **Mods** do launcher da sua build, se ele estiver na lista. Ou à mão:
+Baixe só o arquivo da tabela acima. O botão verde **Code** traz o código-fonte, que não funciona como mod.
 
-- **Windows:** copie `MapaDoFalkz.asi` para a pasta `mods` da build e abra o jogo.
-- **PengVIn (Linux):** copie a pasta `mapa-do-falkz` para a pasta de mods do PengVIn (normalmente `~/.local/share/PengVIn/mods`) e ligue o mod na aba **Mods** do launcher.
+### Windows
+
+1. Feche o jogo e extraia o zip.
+2. Abra a pasta da sua build, onde fica o programa dela (`clancy.exe`, `vodka.exe`, `tequila.exe`...). Se não existir uma pasta `mods` ali, crie.
+3. Copie `MapaDoFalkz.asi`, que está na pasta `mods` do zip, para dentro dela. Fica assim:
+
+   ```
+   pasta da build\
+     clancy.exe
+     mods\
+       MapaDoFalkz.asi
+   ```
+
+4. No launcher, abra a aba **Mods** e veja se os mods e o `MapaDoFalkz.asi` estão ligados. Na VODKA, **Mods → Folders → Open folder** abre a pasta certa. Na Jaxe, ligue **Mods → Mods (mods folder)**.
+5. Abra o jogo, carregue o seu save e aperte **F7**.
+
+### Linux (PengVIn)
+
+1. Feche o jogo e extraia o zip.
+2. Copie a pasta `mapa-do-falkz` inteira para a pasta de mods do PengVIn, normalmente `~/.local/share/PengVIn/mods`:
+
+   ```bash
+   mkdir -p ~/.local/share/PengVIn/mods && cp -r mapa-do-falkz ~/.local/share/PengVIn/mods/
+   ```
+
+3. No launcher do PengVIn, abra **Mods** e ligue o **Mapa do Falkz**. Todo mod novo começa desligado.
+4. Abra o jogo, carregue o seu save e aperte **F7**.
+
+Precisa de glibc 2.39 ou mais nova (veja com `ldd --version`).
+
+### Na primeira vez
+
+Fique conectado à internet: o mapa baixa os pontos e as imagens. Os itens que você já pegou aparecem marcados depois que o jogo salvar.
+
+### Não apareceu?
+
+- **Windows:** use o jogo em janela sem borda. Em tela cheia exclusiva o mapa pode ficar escondido.
+- Confira se o arquivo está direto na pasta `mods`, e não em `mods\mods`.
+- **Outro programa usa o F7** (o multiplayer da Jaxe usa): no Windows, troque a linha `tecla=F7` em `%LOCALAPPDATA%\MapaDoFalkz\config.ini` e abra o jogo de novo. No PengVIn, troque nos atalhos de mods do launcher.
+- Ainda não foi? [Abra uma issue](https://github.com/falker22/mapa-do-falkz/issues) dizendo qual build e versão você usa.
+
+### Atualizar ou remover
+
+Com o jogo fechado, troque o arquivo (ou a pasta, no PengVIn) pelo novo, ou apague para remover. O seu save não é alterado.
+
+<details>
+<summary><b>How to install (English)</b></summary>
+
+**Windows:** close the game, extract the zip and copy `MapaDoFalkz.asi` into the `mods` folder beside your build's program (create the folder if it is missing). Check in the launcher's **Mods** tab that it is on, start the game, load your save and press **F7**.
+
+**Linux (PengVIn):** close the game, extract the zip and copy the whole `mapa-do-falkz` folder into `~/.local/share/PengVIn/mods`. Turn it on in the launcher's **Mods** tab (new mods start off), start the game, load your save and press **F7**. Needs glibc 2.39 or newer.
+
+The first opening downloads the map, so stay online. On Windows use a borderless window. To change the key, edit `tecla=F7` in `%LOCALAPPDATA%\MapaDoFalkz\config.ini`.
+
+</details>
 
 ## Bom saber
 
