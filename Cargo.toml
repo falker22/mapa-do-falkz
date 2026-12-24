@@ -1,0 +1,47 @@
+[workspace]
+members = ["net"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1.0.104"
+windows-sys = "0.61.2"
+
+[package]
+name = "mapa-do-falkz"
+description = "Mapa do Falkz: an interactive map and achievements, as a mod for the PC builds that load .asi files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mapa_do_falkz"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "mapa-do-falkz-teste"
+path = "src/teste.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
+winit = { version = "0.30", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+anyhow.workspace = true
+ab_glyph = "0.2"
+aes = "0.8"
+ctr = "0.9"
+lz4_flex = "0.11"
+clancy-net = { path = "net" }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 4
+panic = "unwind"
